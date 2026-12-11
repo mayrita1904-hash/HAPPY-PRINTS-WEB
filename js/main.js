@@ -15,6 +15,7 @@ if (localStorage.getItem(PROMO_KEY)) {
 }
 
 let allProds = [], allCats = [], allNiveles = [], allImgs = [], allCotItems = [];
+let allCols = [], allProdCols = []; // colecciones (ocasión/temporada/empresa) y su relación con productos
 let cur = null, st = { qty: 1, talla: 'adulto', hojas: 50 };
 const ATTACH_MAX_BYTES = 5 * 1024 * 1024;
 let attachUrl = null, attachTooBig = false, attachName = '';
@@ -216,10 +217,18 @@ async function init() {
     try {
       allCotItems = await get('cotizacion_items?select=*&order=categoria_id,orden');
     } catch (e) { allCotItems = []; }
+    try {
+      [allCols, allProdCols] = await Promise.all([
+        get('colecciones?select=*&activo=eq.true&order=orden'),
+        get('producto_colecciones?select=producto_id,coleccion_id')
+      ]);
+    } catch (e) { allCols = []; allProdCols = []; } // si aún no existe la tabla, el sitio sigue igual que antes
     buildCatGrid();
     buildFeatured();
     buildChips();
     buildProdDropdown();
+    buildColecciones();
+    abrirColeccionDeHash();
   } catch (e) {
     document.getElementById('grid').innerHTML = `<div class="empty">⚠️ No se pudieron cargar los productos.<br><small style="font-size:10px">${e.message}</small></div>`;
   }
@@ -227,7 +236,7 @@ async function init() {
 
 function buildChips() {
   const usedIds = new Set(allProds.map(p => p.categoria_id));
-  const cats = allCats.filter(c => usedIds.has(c.id) || esCategoriaCotizacion(c.nombre));
+  const cats = allCats.filter(c => (usedIds.has(c.id) || esCategoriaCotizacion(c.nombre)) && !catEsOcasion(c));
   const chips = document.getElementById('cat-chips');
   chips.innerHTML = `<button class="chip on" data-cat="all" onclick="filt('all',this)"><span class="ci">🏷️</span><span class="cl">Todo</span></button>` +
     cats.map(c => `<button class="chip" data-cat="${c.id}" onclick="filt(${c.id},this)"><span class="ci">${catEmoji(c.emoji||c.nombre)}</span><span class="cl">${escapeHtmlMain(c.nombre)}</span></button>`).join('');
@@ -236,11 +245,27 @@ function buildChips() {
 /* ── Menú "Productos" del nav: solo categorías vigentes (con producto activo o de cotización) ── */
 function buildProdDropdown() {
   const usedIds = new Set(allProds.map(p => p.categoria_id));
-  const cats = allCats.filter(c => usedIds.has(c.id) || esCategoriaCotizacion(c.nombre));
+  const cats = allCats.filter(c => (usedIds.has(c.id) || esCategoriaCotizacion(c.nombre)) && !catEsOcasion(c));
   const menu = document.getElementById('prodDdMenu');
   if (!menu) return;
-  menu.innerHTML = `<button type="button" class="hnl-dd-item all" role="menuitem" onclick="elegirCategoriaNav('all')">Ver todo el catálogo</button>` +
+  const prodItems = `<button type="button" class="hnl-dd-item all" role="menuitem" onclick="elegirCategoriaNav('all')">Ver todo el catálogo</button>` +
     cats.map(c => `<button type="button" class="hnl-dd-item" role="menuitem" onclick="elegirCategoriaNav(${c.id})">${escapeHtmlMain(c.nombre)}</button>`).join('');
+
+  const dest = colDestacada();
+  const ocas = allCols.filter(c => c.tipo !== 'empresa' && colVisible(c) && c !== dest);
+  const emp = allCols.filter(c => c.tipo === 'empresa' && colVisible(c));
+  if (!dest && !ocas.length && !emp.length) { menu.classList.remove('mega'); menu.innerHTML = prodItems; return; }
+
+  /* Menú en 3 columnas: Por producto | Por ocasión (con la temporada vigente arriba) | Para empresas */
+  const colBtn = c => `<button type="button" class="hnl-dd-item" role="menuitem" onclick="filtColeccion(${c.id})">${escapeHtmlMain(c.nombre)}</button>`;
+  menu.classList.add('mega');
+  menu.innerHTML =
+    `<div class="dd-group dd-prod"><div class="dd-h">Por producto</div><div class="dd-list">${prodItems}</div></div>` +
+    ((dest || ocas.length) ? `<div class="dd-group"><div class="dd-h">Por ocasión</div>
+      ${dest ? `<button type="button" class="hnl-dd-item dd-season" role="menuitem" onclick="filtColeccion(${dest.id})">${escapeHtmlMain(dest.nombre)}<small>${escapeHtmlMain(colHastaTxt(dest))}</small></button>` : ''}
+      <div class="dd-list">${ocas.map(colBtn).join('')}</div></div>` : '') +
+    (emp.length ? `<div class="dd-group dd-emp"><div class="dd-h">Para empresas</div>${emp.map(colBtn).join('')}
+      <button type="button" class="hnl-dd-item dd-cta" role="menuitem" onclick="irAEmpresas()">Ver soluciones para empresas →</button></div>` : '');
 }
 
 function toggleProdDropdown(e) {
@@ -274,6 +299,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarProdDropdown(); });
 
 function filt(cat, chipEl) {
+  setProdsTitle('Catálogo completo', '');
+  if (location.hash.startsWith('#coleccion-')) history.replaceState(null, '', location.pathname + location.search);
   document.getElementById('cat-chips').style.display = '';
   document.getElementById('prods').style.display = '';
   document.querySelectorAll('.chip').forEach(e => e.classList.remove('on'));
@@ -294,12 +321,14 @@ let gridState = { cat: null, visible: GRID_PAGE_SIZE };
 function renderGrid(cat) {
   if (gridState.cat !== cat) gridState = { cat, visible: GRID_PAGE_SIZE };
 
-  const ids = cat === 'all' ? null : Array.isArray(cat) ? cat : [cat];
+  const colId = (typeof cat === 'string' && cat.startsWith('col:')) ? Number(cat.slice(4)) : null;
+  const ids = (cat === 'all' || colId) ? null : Array.isArray(cat) ? cat : [cat];
   const quoteCats = ids ? ids.map(id => allCats.find(c => c.id === id)).filter(c => c && esCategoriaCotizacion(c.nombre)) : [];
   const quoteHtml = quoteCats.map(quoteChecklistHtml).join('');
   const persCats = ids ? ids.map(id => allCats.find(c => c.id === id)).filter(c => c && esCategoriaPersonalizable(c.nombre)) : [];
 
-  const list = cat === 'all' ? allProds
+  const list = colId ? prodsDeColeccion(colId)
+    : cat === 'all' ? allProds
     : Array.isArray(cat) ? allProds.filter(p => cat.includes(p.categoria_id))
     : allProds.filter(p => p.categoria_id === cat);
 
@@ -348,6 +377,159 @@ function renderGrid(cat) {
 function loadMoreGrid() {
   gridState.visible += GRID_PAGE_SIZE;
   renderGrid(gridState.cat);
+}
+
+/* ══ Colecciones: catálogo por ocasión, temporada y para empresas ══
+   Tablas colecciones/producto_colecciones (supabase_colecciones.sql). Una colección agrupa
+   productos que ya existen sin duplicarlos. 'temporada' solo se ve entre sus fechas;
+   'ocasion' siempre se ve y, si tiene fechas, se destaca en la franja del inicio en esas
+   fechas; 'empresa' arma la sección "Para empresas". Sin productos activos no se muestra. */
+const MESES_COL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const normTxt = t => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+function prodsDeColeccion(id) {
+  const ids = new Set(allProdCols.filter(x => x.coleccion_id === id).map(x => x.producto_id));
+  return allProds.filter(p => ids.has(p.id));
+}
+function colTieneFechas(c) { return !!(c.inicio_mes && c.inicio_dia && c.fin_mes && c.fin_dia); }
+function colEnFechas(c, d = new Date()) {
+  if (!colTieneFechas(c)) return false;
+  const t = (d.getMonth() + 1) * 100 + d.getDate();
+  const a = c.inicio_mes * 100 + c.inicio_dia, b = c.fin_mes * 100 + c.fin_dia;
+  return a <= b ? (t >= a && t <= b) : (t >= a || t <= b); // a > b: cruza de año (dic → ene)
+}
+function colVisible(c) {
+  if (!prodsDeColeccion(c.id).length) return false;
+  return c.tipo !== 'temporada' || colEnFechas(c);
+}
+/* La colección que va en la franja grande: vigente hoy; primero temporadas, luego por orden */
+function colDestacada() {
+  const vig = allCols.filter(c => c.tipo !== 'empresa' && colVisible(c) && colEnFechas(c));
+  vig.sort((a, b) => (a.tipo === 'temporada' ? 0 : 1) - (b.tipo === 'temporada' ? 0 : 1) || (a.orden || 0) - (b.orden || 0));
+  return vig[0] || null;
+}
+function colHastaTxt(c) { return colTieneFechas(c) ? `Hasta el ${c.fin_dia} de ${MESES_COL[c.fin_mes - 1]}` : ''; }
+/* Categorías viejas de ocasión (ej. "Graduación") que ya tienen su colección: se quitan de "Por producto" */
+function catEsOcasion(cat) {
+  return allCols.some(c => c.tipo !== 'empresa' && normTxt(c.nombre) === normTxt(cat.nombre) && colVisible(c));
+}
+
+function setProdsTitle(titulo, sub) {
+  const t = document.getElementById('prodsTitle'), p = document.getElementById('prodsSub');
+  if (t) t.textContent = titulo;
+  if (p) { p.textContent = sub || ''; p.hidden = !sub; }
+}
+
+function filtColeccion(id) {
+  const c = allCols.find(x => x.id === id);
+  if (!c) return;
+  cerrarProdDropdown();
+  document.getElementById('cat-chips').style.display = '';
+  document.getElementById('prods').style.display = '';
+  document.querySelectorAll('.chip').forEach(e => e.classList.remove('on'));
+  setProdsTitle(c.nombre, c.descripcion || '');
+  renderGrid('col:' + id);
+  history.replaceState(null, '', '#coleccion-' + c.slug);
+  document.getElementById('prods').scrollIntoView({ behavior: 'smooth' });
+}
+
+function irAEmpresas() {
+  cerrarProdDropdown();
+  const s = document.getElementById('empresas');
+  if (s && !s.hidden) s.scrollIntoView({ behavior: 'smooth' });
+}
+
+/* Enlaces compartibles: happyprintsmx.com/#coleccion-navidad abre esa colección */
+function abrirColeccionDeHash() {
+  const m = location.hash.match(/^#coleccion-([a-z0-9-]+)$/);
+  if (!m) return;
+  const c = allCols.find(x => x.slug === m[1]);
+  if (c && colVisible(c)) filtColeccion(c.id);
+}
+
+function cotizarEmpresa() {
+  const msg = '¡Hola! 👋 Vengo de su página web y quiero cotizar productos personalizados para mi empresa. ¿Me pueden ayudar?';
+  window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
+function buildColecciones() {
+  const precio = n => '$' + Number(n).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+
+  /* Franja de temporada */
+  const strip = document.getElementById('seasonStrip');
+  const dest = colDestacada();
+  if (strip) {
+    if (dest) {
+      const prods = prodsDeColeccion(dest.id);
+      strip.classList.toggle('snow', dest.slug === 'navidad');
+      strip.innerHTML = `<div class="ss-in">
+        <div class="ss-copy">
+          <span class="ss-when">${escapeHtmlMain(colHastaTxt(dest))}</span>
+          <h2 id="seasonH">${escapeHtmlMain(dest.nombre)}</h2>
+          ${dest.descripcion ? `<p>${escapeHtmlMain(dest.descripcion)}</p>` : ''}
+          <button type="button" class="ss-btn" onclick="filtColeccion(${dest.id})">Ver ${prods.length > 1 ? 'los ' + prods.length + ' productos' : 'el producto'}</button>
+        </div>
+        <div class="ss-rail" tabindex="0" aria-label="Productos de ${escapeHtmlMain(dest.nombre)}">
+          ${prods.map(p => `<button type="button" class="ss-card" onclick="openM(${p.id})">
+            ${p.imagen_url ? `<img src="${p.imagen_url}" alt="" loading="lazy">` : `<span class="ss-ph">${catEmoji((p.categorias || {}).emoji || (p.categorias || {}).nombre)}</span>`}
+            <span class="ss-name">${escapeHtmlMain(p.nombre)}</span>
+            <span class="ss-price">Desde <b>${precio(p.precio_base)}</b></span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+      strip.hidden = false;
+    } else { strip.hidden = true; strip.innerHTML = ''; }
+  }
+
+  /* ¿Para qué ocasión? — fotos grandes para las que tienen imagen, botones para el resto */
+  const occ = document.getElementById('ocasiones');
+  const ocas = allCols.filter(c => c.tipo !== 'empresa' && colVisible(c));
+  if (occ) {
+    if (ocas.length) {
+      const conImg = ocas.filter(c => c.imagen_url).slice(0, 4);
+      const resto = ocas.filter(c => !conImg.includes(c));
+      occ.innerHTML = `<div class="occ-in">
+        <div class="ft-head occ-head"><div class="reveal">
+          <div class="ft-eyebrow">Por ocasión</div>
+          <h2 id="occ-h" class="ft-h">¿Para qué ocasión?</h2>
+          <p class="ft-sub">Los mismos productos de siempre, agrupados por el momento que quieres celebrar.</p>
+        </div></div>
+        ${conImg.length ? `<div class="occ-grid">${conImg.map((c, i) => `<button type="button" class="occ-tile reveal" style="--i:${i}" onclick="filtColeccion(${c.id})">
+          <img src="${escapeHtmlMain(c.imagen_url)}" alt="" loading="lazy">
+          <span class="occ-name">${escapeHtmlMain(c.nombre)}${c.descripcion ? `<small>${escapeHtmlMain(c.descripcion)}</small>` : ''}</span>
+        </button>`).join('')}</div>` : ''}
+        ${resto.length ? `<div class="occ-more">${resto.map(c => `<button type="button" class="occ-chip" onclick="filtColeccion(${c.id})">${escapeHtmlMain(c.nombre)}</button>`).join('')}</div>` : ''}
+      </div>`;
+      occ.hidden = false;
+      if (window.Motion) Motion.observeAll(occ);
+    } else { occ.hidden = true; occ.innerHTML = ''; }
+  }
+
+  /* Para empresas */
+  const biz = document.getElementById('empresas');
+  const emp = allCols.filter(c => c.tipo === 'empresa' && colVisible(c));
+  if (biz) {
+    if (emp.length) {
+      biz.innerHTML = `<div class="biz-in">
+        <div class="biz-photo"><img src="assets/images/celeb-eventos-de-empresa.webp" alt="Productos personalizados con logo para un evento de empresa" loading="lazy"></div>
+        <div class="biz-copy">
+          <div class="biz-eyebrow">Para empresas</div>
+          <h2 id="biz-h">Tu marca en todo lo que usa tu equipo</h2>
+          <p class="biz-lead">Cotizamos por volumen y te mandamos la prueba de diseño para que la apruebes antes de producir.</p>
+          <div class="biz-lines">${emp.map(c => {
+            const p = prodsDeColeccion(c.id).find(x => x.imagen_url);
+            return `<button type="button" class="biz-line" onclick="filtColeccion(${c.id})">
+              ${p ? `<img src="${p.imagen_url}" alt="" loading="lazy">` : '<span class="biz-ph">🏢</span>'}
+              <span><b>${escapeHtmlMain(c.nombre)}</b>${c.descripcion ? `<small>${escapeHtmlMain(c.descripcion)}</small>` : ''}</span>
+              <span class="biz-go" aria-hidden="true">→</span>
+            </button>`;
+          }).join('')}</div>
+          <button type="button" class="biz-cta" onclick="cotizarEmpresa()">Cotizar para mi empresa por WhatsApp</button>
+        </div>
+      </div>`;
+      biz.hidden = false;
+    } else { biz.hidden = true; biz.innerHTML = ''; }
+  }
 }
 
 /* ── Checklist de cotización personalizada (categorías sin costo fijo) ── */

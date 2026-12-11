@@ -157,6 +157,22 @@ input:checked+.togslide::before{transform:translateX(18px)}
 .atab.on{background:#1A1F4B;border-color:#1A1F4B;color:#fff}
 .admin-screen{display:none}
 .admin-screen.on{display:block}
+
+/* ── Colecciones + avisos de temporada ── */
+.col-avisos{max-width:1100px;margin:14px auto 0;padding:0 20px;display:grid;gap:8px}
+.col-aviso{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#FFF6E0;border:1.5px solid #F5A623;border-radius:12px;padding:11px 14px;font-size:13px;color:#1A1F4B}
+.col-aviso.urg{background:#FFE6EF;border-color:#FF2D78}
+.col-aviso b{font-weight:800}
+.col-aviso .btn{margin-left:auto}
+.col-tipo{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:2px 8px;background:#F0F0F6;color:#1A1F4B}
+.col-tipo.temporada{background:#FFE6EF;color:#FF2D78}.col-tipo.empresa{background:#1A1F4B;color:#fff}
+.col-fechas{display:grid;grid-template-columns:1fr 80px 1fr 80px;gap:8px;align-items:end}
+.col-prods{max-height:340px;overflow-y:auto;border:1.5px solid #E0E0E8;border-radius:10px;padding:6px 12px}
+.col-prods .cg-h{font-size:11px;font-weight:800;color:#9090A8;text-transform:uppercase;letter-spacing:.5px;margin:10px 0 4px}
+.col-prods label{display:flex;align-items:center;gap:8px;font-size:13px;color:#1A1F4B;padding:4px 0;cursor:pointer}
+.col-prods label input{width:16px;height:16px}
+.col-prods label.inact{opacity:.5}
+@media(max-width:600px){.col-fechas{grid-template-columns:1fr 70px}}
 </style>
 </head>
 <body>
@@ -216,6 +232,7 @@ input:checked+.togslide::before{transform:translateX(18px)}
 
 <div class="admin-tabs">
   <button class="atab on" data-screen="productos" onclick="mostrarPantalla('productos')">🗂️ Productos</button>
+  <button class="atab" data-screen="colecciones" onclick="mostrarPantalla('colecciones')">🎁 Colecciones</button>
   <button class="atab" data-screen="cotizacion" onclick="mostrarPantalla('cotizacion')">🖨️ Impresión Digital, Grabado Láser y Offset</button>
   <button class="atab" data-screen="experience" onclick="mostrarPantalla('experience')">🎉 Happy Prints Experience</button>
   <button class="atab" data-screen="webdev" onclick="mostrarPantalla('webdev')">💻 Sitios Web</button>
@@ -223,6 +240,9 @@ input:checked+.togslide::before{transform:translateX(18px)}
   <button class="atab" data-screen="pedidos" onclick="mostrarPantalla('pedidos')">📦 Pedidos en línea <span class="pd-tab-badge" id="pdTabBadge" hidden></span></button>
   <button class="atab" data-screen="cursos" onclick="mostrarPantalla('cursos')">🎓 Cursos</button>
 </div>
+
+<!-- Avisos de temporadas por empezar (colecciones con fechas), visibles en cualquier pestaña -->
+<div class="col-avisos" id="colAvisos" hidden></div>
 
 <div class="admin-screen on" id="screen-productos">
 <div class="wrap">
@@ -388,6 +408,65 @@ input:checked+.togslide::before{transform:translateX(18px)}
   </div>
 </div>
 </div><!-- /screen-cursos -->
+
+<div class="admin-screen" id="screen-colecciones">
+<div class="wrap">
+  <div class="ptitle">🎁 Colecciones</div>
+  <div class="psub">Agrupa productos que ya existen por ocasión, temporada o para empresas, sin duplicarlos. Las de <b>temporada</b> solo se ven en el sitio entre sus fechas; las de <b>ocasión</b> siempre se ven y, si tienen fechas, se destacan en la franja grande del inicio. Una colección sin productos activos no aparece en el sitio.</div>
+
+  <div class="toolbar">
+    <button class="btn btn-p" onclick="abrirColModal()">＋ Nueva colección</button>
+    <button class="btn btn-g btn-sm" onclick="cargarColeccionesAdmin()">↻ Actualizar</button>
+  </div>
+
+  <div class="tbl">
+    <div class="th" style="grid-template-columns:1fr 110px 170px 90px 80px 90px">
+      <div>Colección</div><div>Tipo</div><div>Fechas</div><div>Productos</div><div>Activa</div><div>Acciones</div>
+    </div>
+    <div id="colTbody"><div class="loading">Cargando colecciones…</div></div>
+  </div>
+</div>
+</div><!-- /screen-colecciones -->
+
+<!-- MODAL COLECCIÓN -->
+<div class="mbg" id="colMbg">
+  <div class="mbox" style="max-width:640px">
+    <h2 id="colMtitle">Nueva colección</h2>
+    <div style="display:grid;grid-template-columns:1fr 160px;gap:12px">
+      <div class="field"><label for="coNombre">Nombre</label><input type="text" id="coNombre" placeholder="Ej. Regalos de Navidad"></div>
+      <div class="field"><label for="coTipo">Tipo</label>
+        <select id="coTipo">
+          <option value="ocasion">Ocasión</option>
+          <option value="temporada">Temporada</option>
+          <option value="empresa">Para empresas</option>
+        </select>
+      </div>
+    </div>
+    <div class="field"><label for="coDesc">Descripción corta</label><textarea id="coDesc" rows="2" placeholder="Una línea que se ve debajo del nombre"></textarea></div>
+    <div style="display:grid;grid-template-columns:1fr 110px;gap:12px">
+      <div class="field"><label for="coImg">Foto (URL, opcional)</label><input type="text" id="coImg" placeholder="/assets/images/... o https://..."></div>
+      <div class="field"><label for="coOrden">Orden</label><input type="number" min="1" id="coOrden"></div>
+    </div>
+    <div class="field" style="margin-bottom:4px"><label>Fechas (se repiten cada año) <span style="text-transform:none;font-weight:600;color:#9090A8">— déjalas vacías si no tiene temporada</span></label></div>
+    <div class="col-fechas">
+      <div class="field"><label for="coIniMes">Empieza</label><select id="coIniMes"></select></div>
+      <div class="field"><label for="coIniDia">Día</label><input type="number" min="1" max="31" id="coIniDia"></div>
+      <div class="field"><label for="coFinMes">Termina</label><select id="coFinMes"></select></div>
+      <div class="field"><label for="coFinDia">Día</label><input type="number" min="1" max="31" id="coFinDia"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#1A1F4B;cursor:pointer;margin-bottom:16px">
+      <input type="checkbox" id="coActivo" checked style="width:16px;height:16px"> Colección activa
+    </label>
+    <div class="field" style="margin-bottom:6px"><label>Productos de esta colección <span id="coCuenta" style="text-transform:none;font-weight:600;color:#FF2D78"></span></label></div>
+    <input type="text" id="coBuscar" placeholder="Buscar producto…" oninput="filtrarColProds()" style="width:100%;padding:9px 13px;border:1.5px solid #E0E0E8;border-radius:10px;font-family:'Nunito',sans-serif;font-size:13px;margin-bottom:8px">
+    <div class="col-prods" id="coProds"></div>
+    <div class="mfooter">
+      <button class="btn btn-g" id="coBorrarBtn" onclick="borrarColeccion()" style="margin-right:auto;color:#d33">Eliminar</button>
+      <button class="btn btn-g" onclick="cerrarColModal()">Cancelar</button>
+      <button class="btn btn-p" id="coGuardarBtn" onclick="guardarColeccion()">Guardar colección</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL DETALLE DE PEDIDO -->
 <div class="mbg" id="pedidoMbg">
@@ -795,6 +874,7 @@ async function mostrarApp() {
   document.getElementById('app').style.display = 'block';
   document.getElementById('nbadge').textContent = '👋 Hola, ' + ((session && session.user && session.user.email) || '');
   await cargar();
+  cargarColeccionesAdmin();
   cargarPaquetes();
   cargarCotItems();
   cargarWebdevPaquetes();
@@ -2227,6 +2307,202 @@ function fmtMXNAdmin(n) {
 
 /* ── Cursos ── */
 let cursosAdmin = [], cursoEditId = null, temarioAdmin = [], temaEditandoId = null;
+
+/* ── Colecciones (supabase_colecciones.sql) + avisos de temporada ── */
+const MESES_ADM = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const TIPO_COL = { ocasion: 'Ocasión', temporada: 'Temporada', empresa: 'Empresas' };
+const AVISO_DIAS = 21; // cuántos días antes de que empiece una temporada aparece el aviso
+let colsAdmin = [], prodColsAdmin = [], colEditId = null;
+
+async function cargarColeccionesAdmin() {
+  const tb = document.getElementById('colTbody');
+  tb.innerHTML = '<div class="loading">Cargando colecciones…</div>';
+  try {
+    [colsAdmin, prodColsAdmin] = await Promise.all([
+      sbGet('colecciones?select=*&order=orden'),
+      sbGet('producto_colecciones?select=producto_id,coleccion_id')
+    ]);
+  } catch (e) {
+    tb.innerHTML = '<div class="empty">⚠️ No se pudo cargar (¿ya ejecutaste supabase_colecciones.sql?)</div>';
+    return;
+  }
+  renderColeccionesTabla();
+  renderAvisosTemporada();
+}
+
+function prodIdsDeCol(id) { return prodColsAdmin.filter(x => x.coleccion_id === id).map(x => x.producto_id); }
+function prodsActivosDeCol(id) { const ids = new Set(prodIdsDeCol(id)); return prods.filter(p => ids.has(p.id) && p.activo); }
+function colTieneFechasAdm(c) { return !!(c.inicio_mes && c.inicio_dia && c.fin_mes && c.fin_dia); }
+function fechasColTxt(c) {
+  return colTieneFechasAdm(c) ? `${c.inicio_dia} ${MESES_ADM[c.inicio_mes - 1].slice(0, 3)} – ${c.fin_dia} ${MESES_ADM[c.fin_mes - 1].slice(0, 3)}` : '—';
+}
+/* Días que faltan para que empiece (0 = hoy) y si está vigente hoy */
+function estadoFechasCol(c, hoy = new Date()) {
+  const h = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  let ini = new Date(h.getFullYear(), c.inicio_mes - 1, c.inicio_dia);
+  let fin = new Date(h.getFullYear(), c.fin_mes - 1, c.fin_dia);
+  if (fin < ini) { if (h <= fin) ini.setFullYear(ini.getFullYear() - 1); else fin.setFullYear(fin.getFullYear() + 1); }
+  const vigente = h >= ini && h <= fin;
+  if (!vigente && h > fin) { ini.setFullYear(ini.getFullYear() + 1); }
+  return { vigente, faltan: Math.round((ini - h) / 86400000), ini };
+}
+
+function renderColeccionesTabla() {
+  const tb = document.getElementById('colTbody');
+  if (!colsAdmin.length) { tb.innerHTML = '<div class="empty">No hay colecciones todavía.</div>'; return; }
+  tb.innerHTML = colsAdmin.map(c => {
+    const n = prodsActivosDeCol(c.id).length;
+    return `<div class="tr" style="grid-template-columns:1fr 110px 170px 90px 80px 90px">
+      <div><b>${escapeHtml(c.nombre)}</b></div>
+      <div><span class="col-tipo ${c.tipo}">${TIPO_COL[c.tipo] || c.tipo}</span></div>
+      <div>${fechasColTxt(c)}</div>
+      <div style="${n ? '' : 'color:#FF2D78;font-weight:800'}">${n}</div>
+      <div><label class="tog"><input type="checkbox" ${c.activo ? 'checked' : ''} onchange="toggleActivaCol(${c.id}, this.checked)"><span class="togslide"></span></label></div>
+      <div class="actions"><button class="btn btn-g btn-sm" onclick="abrirColModal(${c.id})">✏️ Editar</button></div>
+    </div>`;
+  }).join('');
+}
+
+/* Opción "aviso en el panel": temporadas que empiezan en los próximos 21 días, y vigentes sin productos */
+function renderAvisosTemporada() {
+  const box = document.getElementById('colAvisos');
+  const avisos = [];
+  colsAdmin.filter(c => c.activo && c.tipo !== 'empresa' && colTieneFechasAdm(c)).forEach(c => {
+    const { vigente, faltan, ini } = estadoFechasCol(c);
+    const n = prodsActivosDeCol(c.id).length;
+    if (vigente && !n) {
+      avisos.push({ urg: true, orden: -1, html: `🚨 <span><b>${escapeHtml(c.nombre)}</b> ya está en temporada pero no tiene productos activos, así que no se ve en el sitio.</span>`, id: c.id });
+    } else if (!vigente && faltan <= AVISO_DIAS) {
+      const cuando = faltan === 0 ? 'hoy' : faltan === 1 ? 'mañana' : `en ${faltan} días`;
+      avisos.push({ urg: !n, orden: faltan, id: c.id,
+        html: `${n ? '📅' : '🚨'} <span><b>${escapeHtml(c.nombre)}</b> empieza ${cuando} (${ini.getDate()} de ${MESES_ADM[ini.getMonth()]}). ${n ? `Tiene ${n} producto${n === 1 ? '' : 's'}: revisa que sigan vigentes y agrega lo nuevo.` : 'Todavía no tiene productos: agrégalos para que aparezca en el sitio.'}</span>` });
+    }
+  });
+  avisos.sort((a, b) => a.orden - b.orden);
+  box.innerHTML = avisos.map(a => `<div class="col-aviso${a.urg ? ' urg' : ''}">${a.html}<button class="btn btn-g btn-sm" onclick="mostrarPantalla('colecciones');abrirColModal(${a.id})">Revisar</button></div>`).join('');
+  box.hidden = !avisos.length;
+}
+
+async function toggleActivaCol(id, activo) {
+  try {
+    await sbPatch(`colecciones?id=eq.${id}`, { activo });
+    const c = colsAdmin.find(x => x.id === id); if (c) c.activo = activo;
+    renderAvisosTemporada();
+    toast(activo ? '✓ Colección activada' : 'Colección desactivada', 'ok');
+  } catch (e) { toast('Error: ' + e.message, 'err'); cargarColeccionesAdmin(); }
+}
+
+function abrirColModal(id) {
+  const c = id ? colsAdmin.find(x => x.id === id) : null;
+  colEditId = c ? c.id : null;
+  document.getElementById('colMtitle').textContent = c ? 'Editar colección' : 'Nueva colección';
+  const opts = '<option value="">—</option>' + MESES_ADM.map((m, i) => `<option value="${i + 1}">${m[0].toUpperCase() + m.slice(1)}</option>`).join('');
+  document.getElementById('coIniMes').innerHTML = opts;
+  document.getElementById('coFinMes').innerHTML = opts;
+  document.getElementById('coNombre').value = c?.nombre || '';
+  document.getElementById('coTipo').value = c?.tipo || 'ocasion';
+  document.getElementById('coDesc').value = c?.descripcion || '';
+  document.getElementById('coImg').value = c?.imagen_url || '';
+  document.getElementById('coOrden').value = c?.orden || (colsAdmin.length + 1);
+  document.getElementById('coIniMes').value = c?.inicio_mes || '';
+  document.getElementById('coIniDia').value = c?.inicio_dia || '';
+  document.getElementById('coFinMes').value = c?.fin_mes || '';
+  document.getElementById('coFinDia').value = c?.fin_dia || '';
+  document.getElementById('coActivo').checked = c ? c.activo !== false : true;
+  document.getElementById('coBorrarBtn').style.display = c ? '' : 'none';
+  document.getElementById('coBuscar').value = '';
+
+  /* Productos agrupados por categoría, con casilla */
+  const sel = new Set(c ? prodIdsDeCol(c.id) : []);
+  const porCat = {};
+  prods.forEach(p => { const k = (p.categorias && p.categorias.nombre) || 'Sin categoría'; (porCat[k] = porCat[k] || []).push(p); });
+  document.getElementById('coProds').innerHTML = Object.keys(porCat).map(cat => `<div class="cg" data-cat="${escapeHtml(cat.toLowerCase())}">
+    <div class="cg-h">${escapeHtml(cat)}</div>
+    ${porCat[cat].map(p => `<label class="${p.activo ? '' : 'inact'}" data-n="${escapeHtml(p.nombre.toLowerCase())}"><input type="checkbox" value="${p.id}" ${sel.has(p.id) ? 'checked' : ''} onchange="contarColProds()"> ${escapeHtml(p.nombre)}${p.activo ? '' : ' (inactivo)'}</label>`).join('')}
+  </div>`).join('');
+  contarColProds();
+
+  document.getElementById('colMbg').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function cerrarColModal() {
+  document.getElementById('colMbg').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function contarColProds() {
+  const n = document.querySelectorAll('#coProds input:checked').length;
+  document.getElementById('coCuenta').textContent = `— ${n} seleccionado${n === 1 ? '' : 's'}`;
+}
+
+function filtrarColProds() {
+  const q = document.getElementById('coBuscar').value.trim().toLowerCase();
+  document.querySelectorAll('#coProds .cg').forEach(g => {
+    let vis = 0;
+    g.querySelectorAll('label').forEach(l => {
+      const ok = !q || l.dataset.n.includes(q) || g.dataset.cat.includes(q);
+      l.style.display = ok ? '' : 'none'; if (ok) vis++;
+    });
+    g.style.display = vis ? '' : 'none';
+  });
+}
+
+async function guardarColeccion() {
+  const nombre = document.getElementById('coNombre').value.trim();
+  if (!nombre) { toast('Escribe el nombre de la colección', 'err'); return; }
+  const num = id => parseInt(document.getElementById(id).value) || null;
+  const f = [num('coIniMes'), num('coIniDia'), num('coFinMes'), num('coFinDia')];
+  const algunas = f.some(Boolean), todas = f.every(Boolean);
+  if (algunas && !todas) { toast('Completa las 4 fechas (mes y día de inicio y fin) o déjalas todas vacías', 'err'); return; }
+  const tipo = document.getElementById('coTipo').value;
+  if (tipo === 'temporada' && !todas) { toast('Una colección de temporada necesita fechas', 'err'); return; }
+
+  const btn = document.getElementById('coGuardarBtn');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    const datos = {
+      nombre, tipo,
+      descripcion: document.getElementById('coDesc').value.trim() || null,
+      imagen_url: document.getElementById('coImg').value.trim() || null,
+      orden: num('coOrden') || 1,
+      inicio_mes: f[0], inicio_dia: f[1], fin_mes: f[2], fin_dia: f[3],
+      activo: document.getElementById('coActivo').checked
+    };
+    if (colEditId) {
+      await sbPatch(`colecciones?id=eq.${colEditId}`, datos);
+    } else {
+      let slug = slugify(nombre);
+      if (colsAdmin.some(c => c.slug === slug)) slug += '-' + Date.now().toString(36);
+      const [creada] = await sbPost('colecciones', Object.assign({ slug }, datos));
+      colEditId = creada.id;
+    }
+
+    /* Productos: agrega los nuevos y quita los desmarcados */
+    const antes = new Set(prodIdsDeCol(colEditId));
+    const ahora = new Set([...document.querySelectorAll('#coProds input:checked')].map(i => Number(i.value)));
+    const nuevos = [...ahora].filter(id => !antes.has(id));
+    const quitados = [...antes].filter(id => !ahora.has(id));
+    if (nuevos.length) await sbPost('producto_colecciones', nuevos.map(producto_id => ({ producto_id, coleccion_id: colEditId })));
+    if (quitados.length) await sbDelete(`producto_colecciones?coleccion_id=eq.${colEditId}&producto_id=in.(${quitados.join(',')})`);
+
+    toast('✓ Colección guardada', 'ok');
+    cerrarColModal();
+    cargarColeccionesAdmin();
+  } catch (e) { toast('Error: ' + e.message, 'err'); }
+  finally { btn.disabled = false; btn.textContent = 'Guardar colección'; }
+}
+
+async function borrarColeccion() {
+  const c = colsAdmin.find(x => x.id === colEditId);
+  if (!c || !confirm(`¿Eliminar la colección "${c.nombre}"? Los productos NO se borran, solo dejan de estar agrupados aquí.`)) return;
+  try {
+    await sbDelete(`colecciones?id=eq.${c.id}`);
+    toast('Colección eliminada', 'ok');
+    cerrarColModal();
+    cargarColeccionesAdmin();
+  } catch (e) { toast('Error: ' + e.message, 'err'); }
+}
 
 async function cargarCursosAdmin() {
   document.getElementById('cursoTbody').innerHTML = '<div class="loading">Cargando cursos…</div>';

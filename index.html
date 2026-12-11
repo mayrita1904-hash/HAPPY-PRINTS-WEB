@@ -25,7 +25,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&family=Fredoka:wght@400;500;600;700&family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=72">
+<link rel="stylesheet" href="css/styles.css?v=73">
 </head>
 <body>
 
@@ -66,6 +66,9 @@
 
 <section class="cat-grid" id="cat-grid-visual" aria-label="Servicios"></section>
 
+<!-- Franja de temporada/ocasión vigente (colecciones con fechas). Se llena desde js/main.js -->
+<section class="season-strip" id="seasonStrip" aria-labelledby="seasonH" hidden></section>
+
 <div class="lime-divider"></div>
 
 <section class="featured" aria-labelledby="featured-h">
@@ -91,6 +94,10 @@
     <p class="more-banner-mobile">• Sudaderas • Vasos • Termos • Agendas • Rompecabezas • Acrílicos • Lonas • Volantes • Notas • Recetas • Sellos • Invitaciones • Hojas membretadas • Tarjetas de presentación •</p>
   </div>
 </section>
+
+<!-- Colecciones por ocasión y para empresas (tablas colecciones/producto_colecciones). Se llenan desde js/main.js -->
+<section class="occ-sec" id="ocasiones" aria-labelledby="occ-h" hidden></section>
+<section class="biz-sec" id="empresas" aria-labelledby="biz-h" hidden></section>
 
 <section class="how-to" aria-labelledby="how-h">
   <h2 class="how-pill reveal" id="how-h">¿Cómo hacer tu pedido?</h2>
@@ -147,7 +154,8 @@
 <div class="cats" id="cat-chips" role="tablist" aria-label="Filtrar por categoría" style="display:none"></div>
 
 <main id="prods" style="display:none">
-  <h2 class="shd reveal"><span class="sdot"></span> Catálogo completo</h2>
+  <h2 class="shd reveal"><span class="sdot"></span> <span id="prodsTitle">Catálogo completo</span></h2>
+  <p class="prods-sub" id="prodsSub" hidden></p>
   <div class="grid" id="grid">
     <div class="skel-card"><div class="skel" style="height:150px"></div><div style="padding:10px 12px 12px"><div class="skel" style="height:14px;margin-bottom:8px;border-radius:4px"></div><div class="skel" style="height:10px;width:70%;margin-bottom:12px;border-radius:4px"></div><div class="skel" style="height:20px;width:50%;border-radius:4px"></div></div></div>
     <div class="skel-card"><div class="skel" style="height:150px"></div><div style="padding:10px 12px 12px"><div class="skel" style="height:14px;margin-bottom:8px;border-radius:4px"></div><div class="skel" style="height:10px;width:70%;margin-bottom:12px;border-radius:4px"></div><div class="skel" style="height:20px;width:50%;border-radius:4px"></div></div></div>
@@ -394,7 +402,7 @@
 
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script src="js/motion.js?v=1"></script>
-<script src="js/main.js?v=48"></script>
+<script src="js/main.js?v=49"></script>
 <script src="js/animaciones.js?v=3"></script>
 <script src="js/analytics.js?v=1" defer></script>
 </body>

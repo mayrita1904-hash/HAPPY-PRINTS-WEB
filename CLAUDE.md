@@ -47,7 +47,8 @@ Sitio web de **Happy Prints** (Toluca, México) — catálogo y venta de product
 ├── supabase_*.sql             # Scripts SQL sueltos para correr manualmente en el editor SQL de Supabase
 │                                # (RLS, tablas de galería, paquetes de experiencia, ítems de cotización, tallas,
 │                                #  registro de cotizaciones, catálogo de cursos, inscripciones de cursos,
-│                                #  perfiles/direcciones/favoritos/pedidos del carrito, temario/video de cursos)
+│                                #  perfiles/direcciones/favoritos/pedidos del carrito, temario/video de cursos,
+│                                #  colecciones por ocasión/temporada/empresa)
 ├── vercel.json                 # Headers de seguridad (CSP, HSTS, etc.) y config de rutas de Vercel
 ├── package.json                 # Declara @upstash/redis (para /api de analíticas) y mercadopago (para /api de cursos y pedidos)
 └── GUIA-INSTALACION.md          # Guía paso a paso (no técnica) para conectar Redis/dashboard — no se despliega
@@ -63,6 +64,8 @@ Sitio web de **Happy Prints** (Toluca, México) — catálogo y venta de product
 Tablas principales usadas por el frontend: `categorias`, `productos`, `precios_niveles`, `producto_imagenes`, `cotizacion_items`, `experience_paquetes`. Las imágenes (fotos de producto, diseños subidos por clientes, combinaciones producto+diseño) se guardan en el bucket de Supabase Storage `productos`.
 
 `cotizaciones` y `cotizacion_renglones` (`supabase_cotizaciones.sql`) son distintas: son el registro interno de cotizaciones formales por cliente que arma el panel admin (pestaña "🧾 Registro de Cotizaciones"), no algo que consuma el catálogo público. Por eso, a diferencia del resto de las tablas, su RLS exige `authenticated` también para `SELECT` (sin lectura pública) — protegen datos de clientes.
+
+**Colecciones** (`supabase_colecciones.sql`, tablas `colecciones` + `producto_colecciones`): segunda forma de navegar el catálogo, además de las categorías. Una colección agrupa productos que ya existen **sin duplicarlos** (relación muchos-a-muchos). `tipo`: `temporada` (solo visible entre sus fechas, ej. Navidad), `ocasion` (siempre visible; si tiene fechas se destaca en la franja grande del inicio durante esas fechas) y `empresa` (sección "Para empresas"). Las fechas son mes/día (`inicio_mes/inicio_dia/fin_mes/fin_dia`), se repiten cada año y pueden cruzar de año. Una colección sin productos activos no se muestra. En `js/main.js`: `buildColecciones()` arma la franja de temporada (`#seasonStrip`), "¿Para qué ocasión?" (`#ocasiones`) y "Para empresas" (`#empresas`); `buildProdDropdown()` arma el menú "Productos" en 3 columnas (por producto / por ocasión / empresas); `filtColeccion(id)` filtra el grid (`renderGrid('col:'+id)`) y pone `#coleccion-<slug>` en la URL (enlace compartible). Las categorías viejas de ocasión (ej. "Graduación") que ya tienen colección con el mismo nombre se ocultan de "Por producto" (`catEsOcasion()`). Si la tabla no existe, todo esto se oculta y el sitio queda como antes. RLS: lectura pública, escritura admin-only. En `admin.html`, pestaña "🎁 Colecciones" (alta/edición con casillas de productos) y avisos arriba de todas las pestañas (`renderAvisosTemporada()`): 21 días antes de que empiece una colección con fechas, y en rojo si está vigente o por empezar sin productos. Es el recordatorio de "actualiza la siguiente temporada" (gratuito; el aviso por correo/WhatsApp quedó descartado por ahora).
 
 **Tipos de precio de producto** (campo `productos.tipo`, ver `calcT()` en `js/main.js`):
 - `simple` — precio fijo × cantidad.
