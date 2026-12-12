@@ -223,6 +223,7 @@ async function init() {
         get('producto_colecciones?select=producto_id,coleccion_id')
       ]);
     } catch (e) { allCols = []; allProdCols = []; } // si aún no existe la tabla, el sitio sigue igual que antes
+    allProds = allProds.filter(p => !prodFueraDeTemporada(p));
     buildCatGrid();
     buildFeatured();
     buildChips();
@@ -256,12 +257,12 @@ function buildProdDropdown() {
   const emp = allCols.filter(c => c.tipo === 'empresa' && colVisible(c));
   if (!dest && !ocas.length && !emp.length) { menu.classList.remove('mega'); menu.innerHTML = prodItems; return; }
 
-  /* Menú en 3 columnas: Por producto | Por ocasión (con la temporada vigente arriba) | Para empresas */
+  /* Menú en columnas: Por producto | Por ocasión (o "De temporada" si ocasiones está apagado) (con la temporada vigente arriba) | Para empresas */
   const colBtn = c => `<button type="button" class="hnl-dd-item" role="menuitem" onclick="filtColeccion(${c.id})">${escapeHtmlMain(c.nombre)}</button>`;
   menu.classList.add('mega');
   menu.innerHTML =
     `<div class="dd-group dd-prod"><div class="dd-h">Por producto</div><div class="dd-list">${prodItems}</div></div>` +
-    ((dest || ocas.length) ? `<div class="dd-group"><div class="dd-h">Por ocasión</div>
+    ((dest || ocas.length) ? `<div class="dd-group"><div class="dd-h">${ocas.length ? 'Por ocasión' : 'De temporada'}</div>
       ${dest ? `<button type="button" class="hnl-dd-item dd-season" role="menuitem" onclick="filtColeccion(${dest.id})">${escapeHtmlMain(dest.nombre)}<small>${escapeHtmlMain(colHastaTxt(dest))}</small></button>` : ''}
       <div class="dd-list">${ocas.map(colBtn).join('')}</div></div>` : '') +
     (emp.length ? `<div class="dd-group dd-emp"><div class="dd-h">Para empresas</div>${emp.map(colBtn).join('')}
@@ -398,7 +399,23 @@ function colEnFechas(c, d = new Date()) {
   const a = c.inicio_mes * 100 + c.inicio_dia, b = c.fin_mes * 100 + c.fin_dia;
   return a <= b ? (t >= a && t <= b) : (t >= a || t <= b); // a > b: cruza de año (dic → ene)
 }
+/* Interruptor de "Por ocasión": apagado por ahora porque hay pocas colecciones de ocasión con
+   productos. Al apagarlo se ocultan la sección "¿Para qué ocasión?", la columna del menú y los
+   enlaces #coleccion- de ocasiones, y las categorías viejas (ej. "Graduación") vuelven a
+   "Por producto". Temporadas y empresas siguen igual. Cambiar a true para volver a mostrarlo. */
+const MOSTRAR_OCASIONES = false;
+
+/* Producto de temporada: está solo en colecciones de tipo 'temporada' (ninguna de otro tipo)
+   y hoy ninguna de ellas está en fechas → se esconde de todo el catálogo hasta su siguiente
+   temporada. Los productos que no están en ninguna temporada no se tocan. */
+function prodFueraDeTemporada(p) {
+  const cols = allProdCols.filter(x => x.producto_id === p.id)
+    .map(x => allCols.find(c => c.id === x.coleccion_id)).filter(Boolean);
+  if (!cols.length || cols.some(c => c.tipo !== 'temporada')) return false;
+  return !cols.some(c => colEnFechas(c));
+}
 function colVisible(c) {
+  if (c.tipo === 'ocasion' && !MOSTRAR_OCASIONES) return false;
   if (!prodsDeColeccion(c.id).length) return false;
   return c.tipo !== 'temporada' || colEnFechas(c);
 }
