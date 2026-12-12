@@ -625,6 +625,8 @@ function precioUnitNivel(n) {
   return (n.precio_total && n.cantidad_min) ? Number(n.precio_total) / n.cantidad_min : Number(n.precio);
 }
 const round2 = x => Math.round(x * 100) / 100;
+/* Total de un nivel (lo que se muestra al cliente): el capturado, o precio por pieza × piezas */
+const totalNivel = n => n.precio_total ? Number(n.precio_total) : round2(Number(n.precio) * n.cantidad_min);
 function rangoNivelTxt(nivs, i) {
   const n = nivs[i], sig = nivs[i + 1];
   if (!sig) return `${n.cantidad_min} o más piezas`;
@@ -954,7 +956,7 @@ function renderMB() {
         const on = n === nivelPara(nivs, st.qty);
         const lbl = rangoNivelTxt(nivs, i);
         return `<div class="tier-row" style="color:${on?color:'#9090A8'}">
-          <span>${n.precio_total ? `Desde ${fmtPzs(n.cantidad_min)} pieza${n.cantidad_min === 1 ? '' : 's'}` : lbl}</span><span style="font-weight:${on?900:700}">${n.precio_total ? (n.cantidad_min === 1 ? `${fmt(n.precio_total)} c/u` : `${fmt(n.precio_total)} por ${fmtPzs(n.cantidad_min)}`) : `${fmt(n.precio)}/u`}</span>
+          <span>Desde ${fmtPzs(n.cantidad_min)} pieza${n.cantidad_min === 1 ? '' : 's'}</span><span style="font-weight:${on?900:700}">${fmt(totalNivel(n))}${n.cantidad_min === 1 ? ' c/u' : ` por ${fmtPzs(n.cantidad_min)}`}</span>
         </div>`;
       }).join('')}
     </div>`;
