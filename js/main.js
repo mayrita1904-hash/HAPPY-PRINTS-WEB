@@ -500,7 +500,7 @@ function buildColecciones() {
 
   /* ¿Para qué ocasión? — fotos grandes para las que tienen imagen, botones para el resto */
   const occ = document.getElementById('ocasiones');
-  const ocas = allCols.filter(c => c.tipo !== 'empresa' && colVisible(c));
+  const ocas = MOSTRAR_OCASIONES ? allCols.filter(c => c.tipo !== 'empresa' && colVisible(c)) : [];
   if (occ) {
     if (ocas.length) {
       const conImg = ocas.filter(c => c.imagen_url).slice(0, 4);
