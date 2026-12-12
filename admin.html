@@ -977,10 +977,32 @@ async function sbDelete(path) {
   const r = await fetch(URL_SB + '/rest/v1/' + path, { method:'DELETE', headers: HDR_GET() });
   if (!r.ok) { checkAuthError(r.status); throw new Error((await r.json()).message || r.statusText); }
 }
+/* Optimiza fotos antes de subirlas: máx. 1600 px por lado, en .webp (las fotos del celular
+   pesan varios MB y el bucket tiene límite de tamaño/tipo). SVG/GIF/PDF se suben tal cual;
+   si el navegador no puede leer la imagen, también se sube el original. */
+async function optimizarImagen(file) {
+  if (!/^image\/(jpeg|png|webp|heic|heif|bmp)$/i.test(file.type || '')) return null;
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = url; });
+    URL.revokeObjectURL(url);
+    const MAX = 1600, k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/webp', 0.85));
+    return (blob && blob.type === 'image/webp') ? blob : null;
+  } catch (e) { return null; }
+}
+
+/* Los nombres llevan timestamp (nunca se pisa un archivo), así que se sube sin x-upsert:
+   el upsert pide permisos extra en storage.objects que solo tiene la política de insert. */
 async function sbUpload(path, file) {
+  const opt = await optimizarImagen(file);
+  if (opt) { file = opt; path = path.replace(/\.[a-z0-9]+$/i, '') + '.webp'; }
   const r = await fetch(URL_SB + '/storage/v1/object/productos/' + path, {
     method: 'POST',
-    headers: { 'apikey': KEY, 'Authorization': 'Bearer ' + authToken(), 'Content-Type': file.type, 'x-upsert': 'true' },
+    headers: { 'apikey': KEY, 'Authorization': 'Bearer ' + authToken(), 'Content-Type': file.type || 'application/octet-stream' },
     body: file
   });
   if (!r.ok) {
@@ -1723,6 +1745,7 @@ async function guardar() {
   btn.textContent = 'Guardando…';
   btn.disabled = true;
 
+  const eraNuevo = !editId;
   try {
     const datos = {
       nombre,
@@ -1740,11 +1763,12 @@ async function guardar() {
     };
 
     let prodId = editId;
-    if (editId) {
+    if (!eraNuevo) {
       await sbPatch(`productos?id=eq.${editId}`, datos);
     } else {
       const [creado] = await sbPost('productos', datos);
       prodId = creado.id;
+      editId = prodId; // si algo de abajo falla y se vuelve a dar Guardar, se actualiza en vez de duplicar
     }
 
     /* subir imagen si hay archivo nuevo */
@@ -1758,7 +1782,7 @@ async function guardar() {
 
     await guardarNiveles(prodId);
 
-    toast(editId ? '✓ Producto actualizado' : '✓ Producto creado', 'ok');
+    toast(eraNuevo ? '✓ Producto creado' : '✓ Producto actualizado', 'ok');
     cerrarModal();
     await cargar();
   } catch(e) {

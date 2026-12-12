@@ -1328,7 +1328,7 @@ async function actualizarCombinada() {
     const path = `pedidos/combo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const r = await fetch(`${SB_URL}/storage/v1/object/productos/${path}`, {
       method: 'POST',
-      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' },
+      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'image/jpeg' },
       body: blob
     });
     if (!r.ok) throw new Error();
@@ -1419,7 +1419,7 @@ async function handleAttach(e) {
     const path = `pedidos/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
     const r = await fetch(`${SB_URL}/storage/v1/object/productos/${path}`, {
       method: 'POST',
-      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'true' },
+      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': file.type || 'application/octet-stream' },
       body: file
     });
     if (!r.ok) throw new Error();
