@@ -72,6 +72,7 @@ Tablas principales usadas por el frontend: `categorias`, `productos`, `precios_n
 - `talla` — precio distinto adulto/infantil.
 - `cantidad` — niveles por cantidad de piezas, con variante de 50/100 hojas.
 - `escalonado` — niveles por cantidad de piezas, precio único por nivel (en el admin: "Por cantidad: el precio baja con más piezas").
+- `paquete` — el cliente elige un paquete (ej. 100 o 1,000 tarjetas) y cuántos paquetes quiere. Usa `precios_niveles` con `cantidad_min` = piezas del paquete y `precio` = precio del paquete completo (`paqueteDe()` en `js/main.js` y en la API; el paquete elegido viaja como `paquete` en el carrito/checkout).
 
 Los niveles son **abiertos**: cada uno vale "a partir de `cantidad_min` piezas" hasta que empieza el siguiente (`nivelPara()` en `js/main.js` y en `api/mp-crear-preferencia-pedido.js`); con menos piezas que el primer nivel se cobra `precio_base`. `cantidad_max` se sigue guardando (el admin lo calcula solo al guardar) pero ya no decide el precio. En el admin se puede escribir el precio por pieza o el total por esa cantidad, y los niveles se pueden capturar antes de guardar el producto por primera vez.
 

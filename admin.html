@@ -633,6 +633,7 @@ input:checked+.togslide::before{transform:translateX(18px)}
           <option value="talla">Por talla (adulto/infantil)</option>
           <option value="escalonado">Por cantidad: el precio baja con más piezas (esferas, plumas…)</option>
           <option value="cantidad">Por cantidad con 50/100 hojas (libretas)</option>
+          <option value="paquete">Por paquete (tarjetas: 100, 1,000…)</option>
         </select>
       </div>
     </div>
@@ -1132,7 +1133,7 @@ function toggleCampos() {
   const tipo = document.getElementById('ft').value;
   document.getElementById('finfantil').style.display = tipo === 'talla' ? 'block' : 'none';
   document.getElementById('ftallasActivas').style.display = tipo === 'talla' ? 'block' : 'none';
-  document.getElementById('nivelesField').style.display = (tipo === 'cantidad' || tipo === 'escalonado') ? 'block' : 'none';
+  document.getElementById('nivelesField').style.display = (tipo === 'cantidad' || tipo === 'escalonado' || tipo === 'paquete') ? 'block' : 'none';
   renderNiveles();
 }
 
@@ -1287,6 +1288,20 @@ function renderNiveles() {
 
   const vacio = '<div style="font-size:12px;color:#9090A8;padding:6px 0 10px">Todavía no hay niveles — agrega el primero.</div>';
 
+  if (tipo === 'paquete') {
+    nota.innerHTML = 'Cada renglón es un paquete que el cliente puede elegir. Ej.: 100 piezas → $150 · 1,000 piezas → $350. El cliente elige el paquete y cuántos paquetes quiere.';
+    labels.style.display = 'grid';
+    labels.style.gridTemplateColumns = '1fr 1fr auto';
+    labels.innerHTML = `<span>Piezas del paquete</span><span>Precio del paquete completo</span><span></span>`;
+    list.innerHTML = nivelesActuales.map((n, idx) => `
+      <div class="nivel-row" style="grid-template-columns:1fr 1fr auto">
+        <input type="number" min="1" placeholder="Ej. 100" aria-label="Piezas del paquete" value="${n.cantidad_min ?? ''}" onchange="actualizarNivel(${idx},'cantidad_min',this.value)">
+        <input type="number" min="0" step="0.01" placeholder="$ del paquete" aria-label="Precio del paquete" value="${n.precio ?? ''}" onchange="actualizarNivel(${idx},'precio',this.value)">
+        <button type="button" class="nivel-del" onclick="eliminarNivel(${idx})" title="Quitar paquete">✕</button>
+      </div>`).join('') || '<div style="font-size:12px;color:#9090A8;padding:6px 0 10px">Todavía no hay paquetes — agrega el primero.</div>';
+    return;
+  }
+
   if (!esCantidad) {
     labels.style.display = 'grid';
     labels.style.gridTemplateColumns = '1fr 1fr 1fr auto';
@@ -1361,13 +1376,14 @@ async function eliminarNivel(idx) {
 
 async function guardarNiveles(prodId) {
   const tipo = document.getElementById('ft').value;
-  if (tipo !== 'cantidad' && tipo !== 'escalonado') return;
+  if (tipo !== 'cantidad' && tipo !== 'escalonado' && tipo !== 'paquete') return;
   /* Escalonado: "hasta" se calcula solo (una pieza antes del siguiente nivel; el último, sin límite) */
   const validos = nivelesActuales.filter(n => n.cantidad_min && n.precio)
     .sort((a, b) => parseInt(a.cantidad_min) - parseInt(b.cantidad_min));
   if (tipo === 'escalonado') validos.forEach((n, i) => {
     n.cantidad_max = validos[i + 1] ? parseInt(validos[i + 1].cantidad_min) - 1 : null;
   });
+  if (tipo === 'paquete') validos.forEach(n => { n.cantidad_max = parseInt(n.cantidad_min); });
   for (const n of validos) {
     const datos = {
       producto_id: prodId,

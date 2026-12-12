@@ -613,6 +613,12 @@ function nivelPara(nivs, q) {
   for (const n of nivs) if (q >= n.cantidad_min) r = n;
   return r;
 }
+/* Tipo 'paquete' (ej. tarjetas): cada nivel es un paquete — cantidad_min = piezas del paquete,
+   precio = precio del paquete completo. La cantidad que elige el cliente es de paquetes. */
+function paqueteDe(nivs, piezas) {
+  return nivs.find(n => n.cantidad_min === Number(piezas)) || nivs[0] || null;
+}
+const fmtPzs = n => Number(n).toLocaleString('es-MX');
 function rangoNivelTxt(nivs, i) {
   const n = nivs[i], sig = nivs[i + 1];
   if (!sig) return `${n.cantidad_min} o más piezas`;
@@ -641,7 +647,20 @@ function calcLineTotal(p, state, nivs) {
     return niv ? niv.precio * q : p.precio_base * q;
   }
 
+  if (p.tipo === 'paquete') {
+    const niv = paqueteDe(nivs, state.paquete);
+    return niv ? niv.precio * q : p.precio_base * q;
+  }
+
   return p.precio_base * q;
+}
+
+function qtyTxt(p, state) {
+  if (p.tipo === 'paquete') {
+    const n = paqueteDe(nivelesDe(p.id), state.paquete);
+    if (n) return `${state.qty} paquete(s) de ${fmtPzs(n.cantidad_min)} = ${fmtPzs(state.qty * n.cantidad_min)} piezas`;
+  }
+  return state.qty + ' pieza(s)';
 }
 
 function calcT() {
@@ -733,7 +752,8 @@ function openM(id) {
   if (!cur) return;
   const tallaInicial = cur.talla_adulto_activo === false && cur.precio_infantil && cur.talla_infantil_activo !== false
     ? 'infantil' : 'adulto';
-  st = { qty: 1, talla: tallaInicial, hojas: 50, fecha: '' };
+  const paq0 = paqueteDe(nivelesDe(cur.id), 0);
+  st = { qty: 1, talla: tallaInicial, hojas: 50, paquete: paq0 ? paq0.cantidad_min : null, fecha: '' };
   taShown = null; ahorroVisible = false;
   attachUrl = null; attachTooBig = false; attachName = '';
   hideDesignPreview();
@@ -934,13 +954,22 @@ function renderMB() {
     </div>`;
   }
 
-  h += `<span class="olbl">Cantidad de piezas</span>
+  const esPaq = p.tipo === 'paquete' && nivs.length;
+  if (esPaq) {
+    h += `<span class="olbl">Elige tu paquete</span>
+    <div class="ogrid">${nivs.map(n => `<button class="obtn ${n === paqueteDe(nivs, st.paquete) ? 'on' : ''}" onclick="pick('paquete',${n.cantidad_min})">
+        📦 ${fmtPzs(n.cantidad_min)} piezas<br><small style="font-size:10px;font-weight:600;color:#9090A8">${fmt(n.precio)} el paquete</small>
+      </button>`).join('')}
+    </div>`;
+  }
+
+  h += `<span class="olbl">${esPaq ? 'Cantidad de paquetes' : 'Cantidad de piezas'}</span>
   <div class="qrow">
     <button class="qbtn" onclick="chgQ(-1)" aria-label="Restar">−</button>
     <input type="text" inputmode="numeric" pattern="[0-9]*" class="qv" id="qv" value="${st.qty}"
-      oninput="this.value=this.value.replace(/[^0-9]/g,'')" onchange="setQty(this.value)" aria-label="Cantidad de piezas">
+      oninput="this.value=this.value.replace(/[^0-9]/g,'')" onchange="setQty(this.value)" aria-label="${esPaq ? 'Cantidad de paquetes' : 'Cantidad de piezas'}">
     <button class="qbtn" onclick="chgQ(1)" aria-label="Sumar">+</button>
-    <span style="font-size:12px;color:#9090A8;margin-left:6px">piezas</span>
+    <span style="font-size:12px;color:#9090A8;margin-left:6px">${esPaq ? 'paquete(s)' : 'piezas'}</span>
   </div>
 
   <span class="olbl">${permitePersonalizar ? '✨ Personaliza tu producto (opcional)' : permiteTaza ? `✨ Ve tu diseño en tu ${esTermo(p) ? 'termo' : 'taza'} (opcional)` : '📎 Foto de referencia (opcional)'}</span>
@@ -983,7 +1012,7 @@ function renderMB() {
   <div class="tbox">
     <div>
       <div class="tlbl">Total estimado</div>
-      <div style="font-size:10px;color:rgba(255,255,255,.32);margin-top:2px" id="tqi">${st.qty} pieza(s)</div>
+      <div style="font-size:10px;color:rgba(255,255,255,.32);margin-top:2px" id="tqi">${qtyTxt(p, st)}</div>
       ${ahorro ? `<div class="tsave${ahorroVisible ? '' : ' tsave-in'}">Ahorras ${fmt(ahorro)} por mayoreo</div>` : ''}
     </div>
     <div class="tamt" id="ta">${fmt(taShown === null ? total : taShown)}</div>
@@ -1010,7 +1039,7 @@ function chgQ(d) {
   if (cur.tipo === 'escalonado' || cur.tipo === 'cantidad') { renderMB(); return; }
   document.getElementById('qv').value       = st.qty;
   pintarTotal(calcT());
-  document.getElementById('tqi').textContent = st.qty + ' pieza(s)';
+  document.getElementById('tqi').textContent = qtyTxt(cur, st);
 }
 
 function setQty(val) {
@@ -1020,7 +1049,7 @@ function setQty(val) {
   if (cur.tipo === 'escalonado' || cur.tipo === 'cantidad') { renderMB(); return; }
   document.getElementById('qv').value       = st.qty;
   pintarTotal(calcT());
-  document.getElementById('tqi').textContent = st.qty + ' pieza(s)';
+  document.getElementById('tqi').textContent = qtyTxt(cur, st);
 }
 
 function pick(k, v) { st[k] = v; renderMB(); }
@@ -1446,6 +1475,7 @@ function pedirWA() {
   const t  = calcT();
   const ex = cur.tipo === 'talla'    ? `\n📏 *Talla:* ${st.talla}`
            : cur.tipo === 'cantidad' ? `\n📄 *Hojas:* ${st.hojas}`
+           : cur.tipo === 'paquete'  ? `\n📦 *Paquete:* ${varianteTexto(cur, st)}`
            : '';
   let foto = '';
   if (combinedUrl) foto += `\n🎨 *Vista previa con mi diseño:* ${combinedUrl}`;
@@ -1455,7 +1485,7 @@ function pedirWA() {
     foto += `\n📎 *${combinedUrl ? 'Diseño original' : 'Foto de referencia'}:* les mando el archivo por este mismo chat (pesa más de 5 MB)`;
   }
   const msg = encodeURIComponent(
-    `¡Hola! 👋 Vengo de su catálogo y me encantó lo que vi ✨\n\nMe gustaría apartar este pedido:\n\n🛍️ *Producto:* ${cur.nombre}\n🔢 *Cantidad:* ${st.qty} pieza(s)${ex}${st.fecha ? `\n📅 *Lo necesito para:* ${fechaLarga(parseYmd(st.fecha))}` : ''}${foto}\n💰 *Total estimado:* ${fmt(t)} MXN\n\n¿Podrían confirmarme disponibilidad, tiempo de entrega y cómo realizar el pago? ¡Quedo al pendiente! 😊`
+    `¡Hola! 👋 Vengo de su catálogo y me encantó lo que vi ✨\n\nMe gustaría apartar este pedido:\n\n🛍️ *Producto:* ${cur.nombre}\n🔢 *Cantidad:* ${qtyTxt(cur, st)}${ex}${st.fecha ? `\n📅 *Lo necesito para:* ${fechaLarga(parseYmd(st.fecha))}` : ''}${foto}\n💰 *Total estimado:* ${fmt(t)} MXN\n\n¿Podrían confirmarme disponibilidad, tiempo de entrega y cómo realizar el pago? ¡Quedo al pendiente! 😊`
   );
   window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`, '_blank');
 }
@@ -1779,6 +1809,10 @@ function varianteTexto(p, state) {
   if (!p) return '';
   if (p.tipo === 'talla') return 'Talla: ' + (state.talla === 'infantil' ? 'Infantil' : 'Adulto');
   if (p.tipo === 'cantidad') return state.hojas + ' hojas';
+  if (p.tipo === 'paquete') {
+    const n = paqueteDe(nivelesDe(p.id), state.paquete);
+    return n ? `Paquete de ${fmtPzs(n.cantidad_min)} piezas` : '';
+  }
   return '';
 }
 
@@ -1786,7 +1820,7 @@ function agregarAlCarritoDesdeModal() {
   if (!session) { abrirLoginPopup('carrito'); return; }
   carrito.push({
     producto_id: cur.id, nombre: cur.nombre, tipo: cur.tipo, imagen_url: cur.imagen_url || '',
-    qty: st.qty, talla: st.talla, hojas: st.hojas, attachUrl: attachUrl, combinedUrl: combinedUrl, fecha: st.fecha || ''
+    qty: st.qty, talla: st.talla, hojas: st.hojas, paquete: st.paquete, attachUrl: attachUrl, combinedUrl: combinedUrl, fecha: st.fecha || ''
   });
   guardarCarrito();
   if (window.animarAlCarrito) window.animarAlCarrito(document.getElementById('mimg'));
@@ -1901,7 +1935,7 @@ function renderCarritoPanel() {
   let subtotal = 0;
   const lineasHtml = carrito.map((linea, idx) => {
     const p = allProds.find(pr => pr.id === linea.producto_id);
-    const state = { qty: linea.qty, talla: linea.talla, hojas: linea.hojas };
+    const state = { qty: linea.qty, talla: linea.talla, hojas: linea.hojas, paquete: linea.paquete };
     const total = p ? calcLineTotal(p, state, nivelesDe(linea.producto_id)) : 0;
     subtotal += total;
     const variante = varianteTexto(p, state);
@@ -2021,7 +2055,7 @@ async function pagarConMercadoPago() {
   try {
     await ensureFreshSession();
     const items = carrito.map(l => ({
-      producto_id: l.producto_id, cantidad: l.qty, talla: l.talla, hojas: l.hojas,
+      producto_id: l.producto_id, cantidad: l.qty, talla: l.talla, hojas: l.hojas, paquete: l.paquete,
       attach_url: l.attachUrl || null, combined_url: l.combinedUrl || null
     }));
     const r = await fetch('/api/mp-crear-preferencia-pedido', {
@@ -2086,7 +2120,7 @@ function agregarFavoritoAlCarrito(pid) {
   const p = allProds.find(pr => pr.id === pid);
   if (!p) return;
   const tallaInicial = p.talla_adulto_activo === false && p.precio_infantil && p.talla_infantil_activo !== false ? 'infantil' : 'adulto';
-  carrito.push({ producto_id: p.id, nombre: p.nombre, tipo: p.tipo, imagen_url: p.imagen_url || '', qty: 1, talla: tallaInicial, hojas: 50, attachUrl: null, combinedUrl: null });
+  carrito.push({ producto_id: p.id, nombre: p.nombre, tipo: p.tipo, imagen_url: p.imagen_url || '', qty: 1, talla: tallaInicial, hojas: 50, paquete: (paqueteDe(nivelesDe(p.id), 0) || {}).cantidad_min || null, attachUrl: null, combinedUrl: null });
   guardarCarrito();
   alert(`Se agregó "${p.nombre}" a tu carrito ✓`);
 }

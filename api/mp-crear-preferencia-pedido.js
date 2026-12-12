@@ -14,6 +14,10 @@ function nivelPara(niveles, q) {
   for (const n of niveles.slice().sort((a, b) => a.cantidad_min - b.cantidad_min)) if (q >= n.cantidad_min) r = n;
   return r;
 }
+/* Igual que paqueteDe() en js/main.js: tipo 'paquete', cantidad = número de paquetes */
+function paqueteDe(niveles, piezas) {
+  return niveles.find(n => n.cantidad_min === Number(piezas)) || niveles[0] || null;
+}
 function calcLineTotal(p, item, niveles) {
   const q = Number(item.cantidad) || 1;
   if (p.tipo === 'simple') return Number(p.precio_base) * q;
@@ -28,12 +32,20 @@ function calcLineTotal(p, item, niveles) {
     const niv = nivelPara(niveles, q);
     return niv ? Number(niv.precio) * q : Number(p.precio_base) * q;
   }
+  if (p.tipo === 'paquete') {
+    const niv = paqueteDe(niveles, item.paquete);
+    return niv ? Number(niv.precio) * q : Number(p.precio_base) * q;
+  }
   return Number(p.precio_base) * q;
 }
 
-function varianteTexto(p, item) {
+function varianteTexto(p, item, niveles) {
   if (p.tipo === 'talla') return 'Talla: ' + (item.talla === 'infantil' ? 'Infantil' : 'Adulto');
   if (p.tipo === 'cantidad') return (item.hojas || 50) + ' hojas';
+  if (p.tipo === 'paquete') {
+    const niv = paqueteDe(niveles || [], item.paquete);
+    return niv ? `Paquete de ${niv.cantidad_min} piezas` : null;
+  }
   return null;
 }
 
@@ -102,7 +114,7 @@ module.exports = async (req, res) => {
       const nivs = niveles.filter(n => n.producto_id === item.producto_id);
       const total = calcLineTotal(p, item, nivs);
       subtotal += total;
-      lineasValidas.push({ p, item, total });
+      lineasValidas.push({ p, item, total, nivs });
     }
     if (!lineasValidas.length) { res.status(400).json({ error: 'Ninguno de los productos es válido' }); return; }
 
@@ -123,9 +135,9 @@ module.exports = async (req, res) => {
     if (!pedidoRes.ok) { res.status(500).json({ error: 'No se pudo registrar el pedido' }); return; }
     const [pedido] = await pedidoRes.json();
 
-    const itemsPayload = lineasValidas.map(({ p, item, total }) => ({
+    const itemsPayload = lineasValidas.map(({ p, item, total, nivs }) => ({
       pedido_id: pedido.id, producto_id: p.id, producto_nombre: p.nombre, tipo: p.tipo,
-      cantidad: Number(item.cantidad) || 1, variante: varianteTexto(p, item),
+      cantidad: Number(item.cantidad) || 1, variante: varianteTexto(p, item, nivs),
       precio_unitario: total / (Number(item.cantidad) || 1),
       attach_url: item.attach_url || null, combined_url: item.combined_url || null
     }));
