@@ -624,7 +624,7 @@ input:checked+.togslide::before{transform:translateX(18px)}
     <div class="frow">
       <div class="field">
         <label>Categoría *</label>
-        <select id="fc"><option value="">Seleccionar…</option></select>
+        <select id="fc" onchange="if(this.value==='__nueva')crearCategoria()"><option value="">Seleccionar…</option></select>
       </div>
       <div class="field">
         <label>Tipo de precio *</label>
@@ -1018,6 +1018,28 @@ function poblarCats() {
     s1.add(new Option(catEmoji(c.emoji||c.nombre) + ' ' + c.nombre, c.id));
     s2.add(new Option(catEmoji(c.emoji||c.nombre) + ' ' + c.nombre, c.id));
   });
+  s2.add(new Option('+ Nueva categoría…', '__nueva'));
+}
+
+/* Crear una categoría nueva desde el formulario de producto (ej. "Esferas navideñas").
+   En el sitio público solo aparece cuando tiene al menos un producto activo visible. */
+async function crearCategoria() {
+  const sel = document.getElementById('fc');
+  const nombre = (prompt('Nombre de la nueva categoría (ej. Esferas navideñas):') || '').trim();
+  if (!nombre) { sel.value = ''; return; }
+  const existe = cats.find(c => c.nombre.trim().toLowerCase() === nombre.toLowerCase());
+  if (existe) { sel.value = existe.id; toast('Esa categoría ya existe, la seleccioné', 'ok'); return; }
+  try {
+    const orden = Math.max(0, ...cats.map(c => c.orden || 0)) + 1;
+    const [nueva] = await sbPost('categorias', { nombre, emoji: nombre.toLowerCase(), orden });
+    cats.push(nueva);
+    poblarCats();
+    sel.value = nueva.id;
+    toast('Categoría "' + nombre + '" creada', 'ok');
+  } catch (e) {
+    sel.value = '';
+    toast('No se pudo crear la categoría: ' + e.message, 'err');
+  }
 }
 
 function actualizarStats(list) {
