@@ -631,8 +631,8 @@ input:checked+.togslide::before{transform:translateX(18px)}
         <select id="ft" onchange="toggleCampos()">
           <option value="simple">Precio fijo</option>
           <option value="talla">Por talla (adulto/infantil)</option>
-          <option value="cantidad">Por cantidad (libretas)</option>
-          <option value="escalonado">Escalonado (plumas)</option>
+          <option value="escalonado">Por cantidad: el precio baja con más piezas (esferas, plumas…)</option>
+          <option value="cantidad">Por cantidad con 50/100 hojas (libretas)</option>
         </select>
       </div>
     </div>
@@ -668,7 +668,7 @@ input:checked+.togslide::before{transform:translateX(18px)}
 
     <div class="field" id="nivelesField" style="display:none">
       <label>Precios por cantidad *</label>
-      <div id="nivelesNota" style="font-size:12px;color:#9090A8;padding:6px 0">Guarda el producto primero (con precio fijo temporal) para poder agregar los niveles de precio por cantidad.</div>
+      <div id="nivelesNota" style="font-size:12px;color:#9090A8;padding:2px 0 8px;line-height:1.5"></div>
       <div id="nivelesLabels" class="nivel-labels" style="display:none"></div>
       <div id="nivelesList" style="display:none"></div>
       <button type="button" class="btn btn-g btn-sm" id="nivelAddBtn" style="display:none" onclick="agregarNivelVacio()">＋ Agregar nivel de precio</button>
@@ -1280,14 +1280,8 @@ function renderNiveles() {
   const nota   = document.getElementById('nivelesNota');
   const esCantidad = tipo === 'cantidad';
 
-  if (!editId) {
-    nota.style.display = 'block';
-    list.style.display = 'none';
-    labels.style.display = 'none';
-    addBtn.style.display = 'none';
-    return;
-  }
-  nota.style.display = 'none';
+  nota.style.display = esCantidad ? 'none' : 'block';
+  nota.innerHTML = 'Cada nivel vale <b>a partir de</b> esas piezas y hasta que empieza el siguiente — sin número máximo. Ej.: desde 1 → $60 c/u · desde 5 → $50 c/u · desde 20 → $40 c/u. Puedes escribir el precio por pieza <b>o</b> el total por esa cantidad y el otro se calcula solo. Si no pones un nivel desde 1, con menos piezas se cobra el precio base.';
   list.style.display = 'block';
   addBtn.style.display = 'inline-flex';
 
@@ -1296,15 +1290,17 @@ function renderNiveles() {
   if (!esCantidad) {
     labels.style.display = 'grid';
     labels.style.gridTemplateColumns = '1fr 1fr 1fr auto';
-    labels.innerHTML = `<span>Desde (pzs)</span><span>Hasta (vacío=sin límite)</span><span>Precio c/u</span><span></span>`;
-    list.innerHTML = nivelesActuales.map((n, idx) => `
+    labels.innerHTML = `<span>A partir de (piezas)</span><span>Precio por pieza</span><span>o total por esas piezas</span><span></span>`;
+    list.innerHTML = nivelesActuales.map((n, idx) => {
+      const tot = (n.cantidad_min && n.precio) ? Math.round(n.cantidad_min * n.precio * 100) / 100 : '';
+      return `
       <div class="nivel-row" style="grid-template-columns:1fr 1fr 1fr auto">
-        <input type="number" min="1" placeholder="1" value="${n.cantidad_min ?? ''}" onchange="actualizarNivel(${idx},'cantidad_min',this.value)">
-        <input type="number" min="1" placeholder="Sin límite" value="${n.cantidad_max ?? ''}" onchange="actualizarNivel(${idx},'cantidad_max',this.value)">
-        <input type="number" min="0" step="0.01" placeholder="0.00" value="${n.precio ?? ''}" onchange="actualizarNivel(${idx},'precio',this.value)">
+        <input type="number" min="1" placeholder="Ej. 5" aria-label="A partir de cuántas piezas" value="${n.cantidad_min ?? ''}" onchange="actualizarNivel(${idx},'cantidad_min',this.value);renderNiveles()">
+        <input type="number" min="0" step="0.01" placeholder="$ c/u" aria-label="Precio por pieza" value="${n.precio ?? ''}" onchange="actualizarNivel(${idx},'precio',this.value);renderNiveles()">
+        <input type="number" min="0" step="0.01" placeholder="$ total" aria-label="Precio total por esas piezas" value="${tot}" onchange="nivelDesdeTotal(${idx},this.value)">
         <button type="button" class="nivel-del" onclick="eliminarNivel(${idx})" title="Quitar nivel">✕</button>
-      </div>
-    `).join('') || vacio;
+      </div>`;
+    }).join('') || vacio;
     return;
   }
 
@@ -1344,6 +1340,15 @@ function actualizarNivel(idx, campo, valor) {
   nivelesActuales[idx][campo] = valor;
 }
 
+/* Escribieron el total del paquete (ej. 5 piezas por $250): se guarda como precio por pieza */
+function nivelDesdeTotal(idx, valor) {
+  const n = nivelesActuales[idx], q = parseInt(n.cantidad_min, 10), t = parseFloat(valor);
+  if (!q) { toast('Primero escribe a partir de cuántas piezas', 'err'); renderNiveles(); return; }
+  if (!(t > 0)) return;
+  n.precio = Math.round(t / q * 100) / 100;
+  renderNiveles();
+}
+
 async function eliminarNivel(idx) {
   const n = nivelesActuales[idx];
   if (n.id) {
@@ -1357,8 +1362,13 @@ async function eliminarNivel(idx) {
 async function guardarNiveles(prodId) {
   const tipo = document.getElementById('ft').value;
   if (tipo !== 'cantidad' && tipo !== 'escalonado') return;
-  for (const n of nivelesActuales) {
-    if (!n.cantidad_min || !n.precio) continue;
+  /* Escalonado: "hasta" se calcula solo (una pieza antes del siguiente nivel; el último, sin límite) */
+  const validos = nivelesActuales.filter(n => n.cantidad_min && n.precio)
+    .sort((a, b) => parseInt(a.cantidad_min) - parseInt(b.cantidad_min));
+  if (tipo === 'escalonado') validos.forEach((n, i) => {
+    n.cantidad_max = validos[i + 1] ? parseInt(validos[i + 1].cantidad_min) - 1 : null;
+  });
+  for (const n of validos) {
     const datos = {
       producto_id: prodId,
       cantidad_min: parseInt(n.cantidad_min),

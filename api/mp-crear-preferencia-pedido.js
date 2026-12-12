@@ -8,18 +8,24 @@ const ENVIO_FIJO = 185;
 /* Misma lógica que calcLineTotal() en js/main.js — nunca se confía en el
    precio que manda el navegador, siempre se recalcula aquí con los datos
    reales de Supabase. */
+/* Igual que nivelPara() en js/main.js: el nivel vale "a partir de N piezas" hasta el siguiente. */
+function nivelPara(niveles, q) {
+  let r = null;
+  for (const n of niveles.slice().sort((a, b) => a.cantidad_min - b.cantidad_min)) if (q >= n.cantidad_min) r = n;
+  return r;
+}
 function calcLineTotal(p, item, niveles) {
   const q = Number(item.cantidad) || 1;
   if (p.tipo === 'simple') return Number(p.precio_base) * q;
   if (p.tipo === 'talla')
     return (item.talla === 'infantil' && p.precio_infantil ? Number(p.precio_infantil) : Number(p.precio_base)) * q;
   if (p.tipo === 'cantidad') {
-    const niv = niveles.find(n => q >= n.cantidad_min && (n.cantidad_max == null || q <= n.cantidad_max)) || niveles[niveles.length - 1];
+    const niv = nivelPara(niveles, q);
     if (!niv) return Number(p.precio_base) * q;
     return (item.hojas === 100 && niv.precio_100_hojas ? Number(niv.precio_100_hojas) : Number(niv.precio)) * q;
   }
   if (p.tipo === 'escalonado') {
-    const niv = niveles.find(n => q >= n.cantidad_min && (n.cantidad_max == null || q <= n.cantidad_max)) || niveles[niveles.length - 1];
+    const niv = nivelPara(niveles, q);
     return niv ? Number(niv.precio) * q : Number(p.precio_base) * q;
   }
   return Number(p.precio_base) * q;

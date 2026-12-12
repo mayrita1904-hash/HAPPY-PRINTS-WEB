@@ -71,7 +71,9 @@ Tablas principales usadas por el frontend: `categorias`, `productos`, `precios_n
 - `simple` — precio fijo × cantidad.
 - `talla` — precio distinto adulto/infantil.
 - `cantidad` — niveles por cantidad de piezas, con variante de 50/100 hojas.
-- `escalonado` — niveles por cantidad de piezas, precio único por nivel.
+- `escalonado` — niveles por cantidad de piezas, precio único por nivel (en el admin: "Por cantidad: el precio baja con más piezas").
+
+Los niveles son **abiertos**: cada uno vale "a partir de `cantidad_min` piezas" hasta que empieza el siguiente (`nivelPara()` en `js/main.js` y en `api/mp-crear-preferencia-pedido.js`); con menos piezas que el primer nivel se cobra `precio_base`. `cantidad_max` se sigue guardando (el admin lo calcula solo al guardar) pero ya no decide el precio. En el admin se puede escribir el precio por pieza o el total por esa cantidad, y los niveles se pueden capturar antes de guardar el producto por primera vez.
 
 **Editor de personalización** (solo para categorías playeras/sudaderas, `esPersonalizable()` en `js/main.js`): el cliente sube una imagen, puede arrastrarla/redimensionarla/rotarla sobre una vista previa del producto (drag/resize/rotate con Pointer Events), y el resultado se compone en un `<canvas>` y se sube a Storage como preview combinada que se adjunta al mensaje de WhatsApp.
 

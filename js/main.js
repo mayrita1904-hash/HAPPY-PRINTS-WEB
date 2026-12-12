@@ -604,7 +604,20 @@ function solicitarCotizacion(catId, catNombre) {
 
 /* ── Calculadora de precio ── */
 function nivelesDe(id) {
-  return allNiveles.filter(n => n.producto_id === id);
+  return allNiveles.filter(n => n.producto_id === id).sort((a, b) => a.cantidad_min - b.cantidad_min);
+}
+/* Niveles abiertos: cada nivel es "a partir de N piezas" y vale hasta que empieza el siguiente
+   (cantidad_max ya no se usa para decidir). Menos piezas que el primer nivel → precio base. */
+function nivelPara(nivs, q) {
+  let r = null;
+  for (const n of nivs) if (q >= n.cantidad_min) r = n;
+  return r;
+}
+function rangoNivelTxt(nivs, i) {
+  const n = nivs[i], sig = nivs[i + 1];
+  if (!sig) return `${n.cantidad_min} o más piezas`;
+  const hasta = sig.cantidad_min - 1;
+  return hasta <= n.cantidad_min ? `${n.cantidad_min} pieza${n.cantidad_min === 1 ? '' : 's'}` : `${n.cantidad_min}–${hasta} piezas`;
 }
 
 /* Función pura, sin depender del modal abierto — la usan tanto el modal (cur/st)
@@ -618,15 +631,13 @@ function calcLineTotal(p, state, nivs) {
     return (state.talla === 'infantil' && p.precio_infantil ? p.precio_infantil : p.precio_base) * q;
 
   if (p.tipo === 'cantidad') {
-    const niv = nivs.find(n => q >= n.cantidad_min && (n.cantidad_max == null || q <= n.cantidad_max))
-      || nivs[nivs.length - 1];
+    const niv = nivelPara(nivs, q);
     if (!niv) return p.precio_base * q;
     return (state.hojas === 100 && niv.precio_100_hojas ? niv.precio_100_hojas : niv.precio) * q;
   }
 
   if (p.tipo === 'escalonado') {
-    const niv = nivs.find(n => q >= n.cantidad_min && (n.cantidad_max == null || q <= n.cantidad_max))
-      || nivs[nivs.length - 1];
+    const niv = nivelPara(nivs, q);
     return niv ? niv.precio * q : p.precio_base * q;
   }
 
@@ -887,7 +898,7 @@ function renderMB() {
   }
 
   if (p.tipo === 'cantidad' && nivs.length) {
-    const actNiv = nivs.find(n => st.qty >= n.cantidad_min && (n.cantidad_max==null||st.qty<=n.cantidad_max)) || nivs[nivs.length-1];
+    const actNiv = nivelPara(nivs, st.qty) || nivs[0];
     h += `<span class="olbl">Número de hojas</span>
     <div class="ogrid">
       <button class="obtn ${st.hojas===50?'on':''}" onclick="pick('hojas',50)">
@@ -899,9 +910,9 @@ function renderMB() {
     </div>
     <span class="olbl">Precio por cantidad</span>
     <div style="background:#F5F5F8;border-radius:10px;padding:10px 13px;margin-bottom:4px">
-      ${nivs.map(n => {
-        const on = st.qty >= n.cantidad_min && (n.cantidad_max==null||st.qty<=n.cantidad_max);
-        const lbl = n.cantidad_max==null||n.cantidad_max>=9999 ? `Más de ${n.cantidad_min-1} piezas` : `${n.cantidad_min}–${n.cantidad_max} piezas`;
+      ${nivs.map((n, i) => {
+        const on = n === nivelPara(nivs, st.qty);
+        const lbl = rangoNivelTxt(nivs, i);
         const pu  = st.hojas===100 && n.precio_100_hojas ? n.precio_100_hojas : n.precio;
         return `<div class="tier-row" style="color:${on?color:'#9090A8'}">
           <span>${lbl}</span><span style="font-weight:${on?900:700}">${fmt(pu)}/u</span>
@@ -913,9 +924,9 @@ function renderMB() {
   if (p.tipo === 'escalonado' && nivs.length) {
     h += `<span class="olbl">Precio por cantidad</span>
     <div style="background:#F5F5F8;border-radius:10px;padding:10px 13px;margin-bottom:4px">
-      ${nivs.map(n => {
-        const on = st.qty >= n.cantidad_min && (n.cantidad_max==null||st.qty<=n.cantidad_max);
-        const lbl = n.cantidad_max==null||n.cantidad_max>=9999 ? `Más de ${n.cantidad_min-1} piezas` : `${n.cantidad_min}–${n.cantidad_max} piezas`;
+      ${nivs.map((n, i) => {
+        const on = n === nivelPara(nivs, st.qty);
+        const lbl = rangoNivelTxt(nivs, i);
         return `<div class="tier-row" style="color:${on?color:'#9090A8'}">
           <span>${lbl}</span><span style="font-weight:${on?900:700}">${fmt(n.precio)}/u</span>
         </div>`;
