@@ -1282,7 +1282,7 @@ function renderNiveles() {
   const esCantidad = tipo === 'cantidad';
 
   nota.style.display = esCantidad ? 'none' : 'block';
-  nota.innerHTML = 'Cada nivel vale <b>a partir de</b> esas piezas y hasta que empieza el siguiente — sin número máximo. Ej.: desde 1 → $60 c/u · desde 5 → $50 c/u · desde 20 → $40 c/u. Puedes escribir el precio por pieza <b>o</b> el total por esa cantidad y el otro se calcula solo. Si no pones un nivel desde 1, con menos piezas se cobra el precio base.';
+  nota.innerHTML = 'Cada nivel vale <b>a partir de</b> esas piezas y hasta que empieza el siguiente — sin número máximo. Ej.: 1 pieza → $45 · 6 piezas → $255 · 12 piezas → $500. Si alguien pide 8, se cobra al precio del nivel de 6 ($255 ÷ 6 × 8). Si no pones un nivel desde 1, con menos piezas se cobra el precio base.';
   list.style.display = 'block';
   addBtn.style.display = 'inline-flex';
 
@@ -1304,15 +1304,15 @@ function renderNiveles() {
 
   if (!esCantidad) {
     labels.style.display = 'grid';
-    labels.style.gridTemplateColumns = '1fr 1fr 1fr auto';
-    labels.innerHTML = `<span>A partir de (piezas)</span><span>Precio por pieza</span><span>o total por esas piezas</span><span></span>`;
+    labels.style.gridTemplateColumns = '1fr 1fr auto';
+    labels.innerHTML = `<span>A partir de (piezas)</span><span>Total por esas piezas</span><span></span>`;
     list.innerHTML = nivelesActuales.map((n, idx) => {
-      const tot = (n.cantidad_min && n.precio) ? Math.round(n.cantidad_min * n.precio * 100) / 100 : '';
+      const tot = n.precio_total != null && n.precio_total !== '' ? n.precio_total
+        : (n.cantidad_min && n.precio) ? Math.round(n.cantidad_min * n.precio * 100) / 100 : '';
       return `
-      <div class="nivel-row" style="grid-template-columns:1fr 1fr 1fr auto">
-        <input type="number" min="1" placeholder="Ej. 5" aria-label="A partir de cuántas piezas" value="${n.cantidad_min ?? ''}" onchange="actualizarNivel(${idx},'cantidad_min',this.value);renderNiveles()">
-        <input type="number" min="0" step="0.01" placeholder="$ c/u" aria-label="Precio por pieza" value="${n.precio ?? ''}" onchange="actualizarNivel(${idx},'precio',this.value);renderNiveles()">
-        <input type="number" min="0" step="0.01" placeholder="$ total" aria-label="Precio total por esas piezas" value="${tot}" onchange="nivelDesdeTotal(${idx},this.value)">
+      <div class="nivel-row" style="grid-template-columns:1fr 1fr auto">
+        <input type="number" min="1" placeholder="Ej. 6" aria-label="A partir de cuántas piezas" value="${n.cantidad_min ?? ''}" onchange="actualizarNivel(${idx},'cantidad_min',this.value)">
+        <input type="number" min="0" step="0.01" placeholder="$ total" aria-label="Precio total por esas piezas" value="${tot}" onchange="actualizarNivel(${idx},'precio_total',this.value)">
         <button type="button" class="nivel-del" onclick="eliminarNivel(${idx})" title="Quitar nivel">✕</button>
       </div>`;
     }).join('') || vacio;
@@ -1355,15 +1355,6 @@ function actualizarNivel(idx, campo, valor) {
   nivelesActuales[idx][campo] = valor;
 }
 
-/* Escribieron el total del paquete (ej. 5 piezas por $250): se guarda como precio por pieza */
-function nivelDesdeTotal(idx, valor) {
-  const n = nivelesActuales[idx], q = parseInt(n.cantidad_min, 10), t = parseFloat(valor);
-  if (!q) { toast('Primero escribe a partir de cuántas piezas', 'err'); renderNiveles(); return; }
-  if (!(t > 0)) return;
-  n.precio = Math.round(t / q * 100) / 100;
-  renderNiveles();
-}
-
 async function eliminarNivel(idx) {
   const n = nivelesActuales[idx];
   if (n.id) {
@@ -1378,6 +1369,10 @@ async function guardarNiveles(prodId) {
   const tipo = document.getElementById('ft').value;
   if (tipo !== 'cantidad' && tipo !== 'escalonado' && tipo !== 'paquete') return;
   /* Escalonado: "hasta" se calcula solo (una pieza antes del siguiente nivel; el último, sin límite) */
+  if (tipo === 'escalonado') nivelesActuales.forEach(n => {
+    const q = parseInt(n.cantidad_min, 10), t = parseFloat(n.precio_total);
+    if (q && t > 0) n.precio = Math.round(t / q * 100) / 100; // respaldo por pieza
+  });
   const validos = nivelesActuales.filter(n => n.cantidad_min && n.precio)
     .sort((a, b) => parseInt(a.cantidad_min) - parseInt(b.cantidad_min));
   if (tipo === 'escalonado') validos.forEach((n, i) => {
@@ -1392,11 +1387,17 @@ async function guardarNiveles(prodId) {
       precio: parseFloat(n.precio),
       precio_100_hojas: n.precio_100_hojas ? parseFloat(n.precio_100_hojas) : null
     };
-    if (n.id) {
-      await sbPatch(`precios_niveles?id=eq.${n.id}`, datos);
-    } else {
-      const [creado] = await sbPost('precios_niveles', datos);
-      n.id = creado.id;
+    if (tipo === 'escalonado' && parseFloat(n.precio_total) > 0) datos.precio_total = parseFloat(n.precio_total);
+    const enviar = async d => {
+      if (n.id) await sbPatch(`precios_niveles?id=eq.${n.id}`, d);
+      else { const [creado] = await sbPost('precios_niveles', d); n.id = creado.id; }
+    };
+    try { await enviar(datos); }
+    catch (e) {
+      /* Si aún no se corrió supabase_precio_total_niveles.sql, se guarda solo el precio por pieza */
+      if (!('precio_total' in datos) || !/precio_total/.test(e.message)) throw e;
+      delete datos.precio_total;
+      await enviar(datos);
     }
   }
 }

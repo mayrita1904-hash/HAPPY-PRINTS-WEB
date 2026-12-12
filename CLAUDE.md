@@ -48,7 +48,7 @@ Sitio web de **Happy Prints** (Toluca, México) — catálogo y venta de product
 │                                # (RLS, tablas de galería, paquetes de experiencia, ítems de cotización, tallas,
 │                                #  registro de cotizaciones, catálogo de cursos, inscripciones de cursos,
 │                                #  perfiles/direcciones/favoritos/pedidos del carrito, temario/video de cursos,
-│                                #  colecciones por ocasión/temporada/empresa)
+│                                #  colecciones por ocasión/temporada/empresa, precio total por nivel de cantidad)
 ├── vercel.json                 # Headers de seguridad (CSP, HSTS, etc.) y config de rutas de Vercel
 ├── package.json                 # Declara @upstash/redis (para /api de analíticas) y mercadopago (para /api de cursos y pedidos)
 └── GUIA-INSTALACION.md          # Guía paso a paso (no técnica) para conectar Redis/dashboard — no se despliega
@@ -74,7 +74,7 @@ Tablas principales usadas por el frontend: `categorias`, `productos`, `precios_n
 - `escalonado` — niveles por cantidad de piezas, precio único por nivel (en el admin: "Por cantidad: el precio baja con más piezas").
 - `paquete` — el cliente elige un paquete (ej. 100 o 1,000 tarjetas) y cuántos paquetes quiere. Usa `precios_niveles` con `cantidad_min` = piezas del paquete y `precio` = precio del paquete completo (`paqueteDe()` en `js/main.js` y en la API; el paquete elegido viaja como `paquete` en el carrito/checkout).
 
-Los niveles son **abiertos**: cada uno vale "a partir de `cantidad_min` piezas" hasta que empieza el siguiente (`nivelPara()` en `js/main.js` y en `api/mp-crear-preferencia-pedido.js`); con menos piezas que el primer nivel se cobra `precio_base`. `cantidad_max` se sigue guardando (el admin lo calcula solo al guardar) pero ya no decide el precio. En el admin se puede escribir el precio por pieza o el total por esa cantidad, y los niveles se pueden capturar antes de guardar el producto por primera vez.
+Los niveles son **abiertos**: cada uno vale "a partir de `cantidad_min` piezas" hasta que empieza el siguiente (`nivelPara()` en `js/main.js` y en `api/mp-crear-preferencia-pedido.js`); con menos piezas que el primer nivel se cobra `precio_base`. En el admin, para `escalonado` solo se captura "a partir de N piezas → total por esas N piezas"; el total se guarda en `precios_niveles.precio_total` (`supabase_precio_total_niveles.sql`) y el precio por pieza se calcula como total ÷ N sin redondear (`precioUnitNivel()`), para que 12 piezas por $500 cobren exactamente $500; `precio` se sigue guardando como respaldo (niveles viejos sin total lo usan). En el sitio, los niveles con total se muestran como "Desde N piezas — $total por N". `cantidad_max` se sigue guardando (el admin lo calcula solo al guardar) pero ya no decide el precio. En el admin se puede escribir el precio por pieza o el total por esa cantidad, y los niveles se pueden capturar antes de guardar el producto por primera vez.
 
 **Editor de personalización** (solo para categorías playeras/sudaderas, `esPersonalizable()` en `js/main.js`): el cliente sube una imagen, puede arrastrarla/redimensionarla/rotarla sobre una vista previa del producto (drag/resize/rotate con Pointer Events), y el resultado se compone en un `<canvas>` y se sube a Storage como preview combinada que se adjunta al mensaje de WhatsApp.
 

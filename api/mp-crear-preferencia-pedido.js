@@ -18,6 +18,10 @@ function nivelPara(niveles, q) {
 function paqueteDe(niveles, piezas) {
   return niveles.find(n => n.cantidad_min === Number(piezas)) || niveles[0] || null;
 }
+/* Igual que precioUnitNivel() en js/main.js */
+function precioUnitNivel(n) {
+  return (n.precio_total && n.cantidad_min) ? Number(n.precio_total) / n.cantidad_min : Number(n.precio);
+}
 function calcLineTotal(p, item, niveles) {
   const q = Number(item.cantidad) || 1;
   if (p.tipo === 'simple') return Number(p.precio_base) * q;
@@ -30,7 +34,7 @@ function calcLineTotal(p, item, niveles) {
   }
   if (p.tipo === 'escalonado') {
     const niv = nivelPara(niveles, q);
-    return niv ? Number(niv.precio) * q : Number(p.precio_base) * q;
+    return niv ? Math.round(precioUnitNivel(niv) * q * 100) / 100 : Number(p.precio_base) * q;
   }
   if (p.tipo === 'paquete') {
     const niv = paqueteDe(niveles, item.paquete);

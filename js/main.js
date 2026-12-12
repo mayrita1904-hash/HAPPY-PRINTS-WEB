@@ -619,6 +619,12 @@ function paqueteDe(nivs, piezas) {
   return nivs.find(n => n.cantidad_min === Number(piezas)) || nivs[0] || null;
 }
 const fmtPzs = n => Number(n).toLocaleString('es-MX');
+/* Precio por pieza de un nivel: si la admin capturó el total por N piezas (precio_total),
+   se usa total ÷ N sin redondear (12 piezas por $500 → exacto $500, no $500.04). */
+function precioUnitNivel(n) {
+  return (n.precio_total && n.cantidad_min) ? Number(n.precio_total) / n.cantidad_min : Number(n.precio);
+}
+const round2 = x => Math.round(x * 100) / 100;
 function rangoNivelTxt(nivs, i) {
   const n = nivs[i], sig = nivs[i + 1];
   if (!sig) return `${n.cantidad_min} o más piezas`;
@@ -644,7 +650,7 @@ function calcLineTotal(p, state, nivs) {
 
   if (p.tipo === 'escalonado') {
     const niv = nivelPara(nivs, q);
-    return niv ? niv.precio * q : p.precio_base * q;
+    return niv ? round2(precioUnitNivel(niv) * q) : p.precio_base * q;
   }
 
   if (p.tipo === 'paquete') {
@@ -948,7 +954,7 @@ function renderMB() {
         const on = n === nivelPara(nivs, st.qty);
         const lbl = rangoNivelTxt(nivs, i);
         return `<div class="tier-row" style="color:${on?color:'#9090A8'}">
-          <span>${lbl}</span><span style="font-weight:${on?900:700}">${fmt(n.precio)}/u</span>
+          <span>${n.precio_total ? `Desde ${fmtPzs(n.cantidad_min)} pieza${n.cantidad_min === 1 ? '' : 's'}` : lbl}</span><span style="font-weight:${on?900:700}">${n.precio_total ? (n.cantidad_min === 1 ? `${fmt(n.precio_total)} c/u` : `${fmt(n.precio_total)} por ${fmtPzs(n.cantidad_min)}`) : `${fmt(n.precio)}/u`}</span>
         </div>`;
       }).join('')}
     </div>`;
